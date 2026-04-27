@@ -8,8 +8,13 @@ admin policies).
 from __future__ import annotations
 
 import json
+import logging
+import os
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,11 +44,25 @@ class PolicyStore:
     def load(self) -> Policy:
         if not self.path.exists():
             return Policy()
-        data = json.loads(self.path.read_text())
+        try:
+            data = json.loads(self.path.read_text())
+        except (json.JSONDecodeError, ValueError):
+            log.warning("corrupt policy.json — using defaults")
+            return Policy()
         return Policy(**data)
 
     def save(self, policy: Policy) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # bump version on every save so the extension can detect updates
         policy.version = self.load().version + 1 if self.path.exists() else 1
-        self.path.write_text(json.dumps(asdict(policy), indent=2))
+        blob = json.dumps(asdict(policy), indent=2).encode()
+        fd, tmp = tempfile.mkstemp(dir=str(self.path.parent), suffix=".tmp")
+        try:
+            os.write(fd, blob)
+            os.fsync(fd)
+            os.close(fd)
+            os.replace(tmp, str(self.path))
+        except BaseException:
+            os.close(fd)
+            os.unlink(tmp)
+            raise

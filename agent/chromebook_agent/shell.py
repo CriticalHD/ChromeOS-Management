@@ -55,11 +55,13 @@ async def handle_shell(ws: WebSocket, config: AgentConfig, activity: ActivitySto
     await ws.accept()
     pid, fd = pty.fork()
     if pid == 0:  # child
-        env = os.environ.copy()
-        env.setdefault("TERM", "xterm-256color")
-        shell = os.environ.get("SHELL", "/bin/bash")
-        os.execvpe(shell, [shell, "-l"], env)
-        return  # unreachable
+        try:
+            env = os.environ.copy()
+            env.setdefault("TERM", "xterm-256color")
+            shell = os.environ.get("SHELL", "/bin/bash")
+            os.execvpe(shell, [shell, "-l"], env)
+        except Exception:
+            os._exit(127)
     activity.record(
         ActivityEvent(
             ts=now_ts(),
@@ -84,7 +86,6 @@ async def handle_shell(ws: WebSocket, config: AgentConfig, activity: ActivitySto
     except WebSocketDisconnect:
         pass
     finally:
-        reader_task.cancel()
         try:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
@@ -93,7 +94,22 @@ async def handle_shell(ws: WebSocket, config: AgentConfig, activity: ActivitySto
             os.close(fd)
         except OSError:
             pass
+        reader_task.cancel()
         try:
-            os.waitpid(pid, os.WNOHANG)
-        except ChildProcessError:
+            await reader_task
+        except Exception:
             pass
+        for _ in range(10):
+            try:
+                os.waitpid(pid, os.WNOHANG)
+                break
+            except ChildProcessError:
+                break
+            except OSError:
+                break
+        else:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except (ProcessLookupError, ChildProcessError, OSError):
+                pass

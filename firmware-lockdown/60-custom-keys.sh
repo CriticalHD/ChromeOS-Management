@@ -106,14 +106,15 @@ c_ok "GBB patched (recovery key replaced$( [ "$REPLACE_ROOTKEY" = "1" ] && echo 
 # -------- step 3: re-sign RW firmware if rootkey changed --------
 if [ "$REPLACE_ROOTKEY" = "1" ]; then
   c_bold "[3/4] Re-signing RW firmware against new root key"
-  futility sign \
+  if ! futility sign \
     --signprivate "$KEY_DIR/root.vbprivk" \
     --keyblock "$KEY_DIR/root.vbpubk" \
     "$WORK/bios.patched.bin" \
-    "$WORK/bios.signed.bin" \
-    || c_warn "futility sign returned non-zero — some boards embed vblocks differently; verify below"
+    "$WORK/bios.signed.bin"; then
+    c_err "futility sign failed — refusing to flash unsigned firmware."
+    exit 4
+  fi
   FINAL_BIN="$WORK/bios.signed.bin"
-  [ -f "$FINAL_BIN" ] || FINAL_BIN="$WORK/bios.patched.bin"
 else
   c_bold "[3/4] Skipping RW re-sign (rootkey kept)"
   FINAL_BIN="$WORK/bios.patched.bin"
@@ -140,6 +141,17 @@ if [ -n "$RECOVERY_USB" ]; then
     --keyblock "$KEY_DIR/recovery.vbpubk" \
     --kernelkey "$KEY_DIR/recovery.vbpubk" \
     "$CUSTOM_IMG"
+  # Validate target device to prevent accidental wipe of system disk.
+  if [ ! -b "$RECOVERY_USB" ]; then
+    c_err "$RECOVERY_USB is not a block device."
+    exit 3
+  fi
+  SYS_DISK="$(lsblk -ndo PKNAME "$(findmnt -no SOURCE /)" 2>/dev/null || true)"
+  USB_BASE="$(basename "$RECOVERY_USB" | sed 's/[0-9]*$//')"
+  if [ -n "$SYS_DISK" ] && [ "$USB_BASE" = "$SYS_DISK" ]; then
+    c_err "$RECOVERY_USB appears to be the system disk ($SYS_DISK). Refusing."
+    exit 3
+  fi
   confirm "About to overwrite $RECOVERY_USB with the custom-signed recovery image. Continue?"
   dd if="$CUSTOM_IMG" of="$RECOVERY_USB" bs=4M status=progress conv=fsync
   sync

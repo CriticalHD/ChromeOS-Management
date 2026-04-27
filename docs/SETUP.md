@@ -2,6 +2,10 @@
 
 End-to-end walkthrough for someone who has never touched Crostini before.
 
+> **Note:** This project now uses **tokenless mDNS pairing**. You no longer
+> need to copy/paste agent URLs or tokens. See [HOW-TO-USE.md](../HOW-TO-USE.md)
+> for the full reference.
+
 ## 0. Requirements
 
 - A personal Chromebook (not enrolled with a school or work Workspace account).
@@ -16,25 +20,25 @@ End-to-end walkthrough for someone who has never touched Crostini before.
 
 > If "Linux development environment" is missing, your Chromebook is managed (by a school, employer, or family admin). You won't be able to run the agent. See `LIMITATIONS.md`.
 
-## 2. Clone and install
+## 2. Install the agent (Crostini path)
 
 In the Linux terminal:
 
 ```bash
+curl -fsSL https://criticalhd.github.io/ChromeOS-Management/install.sh \
+  | bash -s -- chromebook-crostini
+```
+
+Or clone and run manually:
+
+```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/<your-fork>/chromeos-home-management.git
-cd chromeos-home-management
-./chromebook-setup/setup.sh
+git clone https://github.com/CriticalHD/ChromeOS-Management.git
+cd ChromeOS-Management
+./install.sh chromebook-crostini
 ```
 
-At the end you'll see something like:
-
-```
-Agent URL:  http://100.64.1.2:8766
-Token:      7Aq…(long random string)…F2w
-```
-
-Keep that tab open; you'll paste those into two places.
+The agent starts automatically and broadcasts itself via mDNS on the LAN.
 
 ## 3. Tailscale (optional but recommended)
 
@@ -42,7 +46,7 @@ Keep that tab open; you'll paste those into two places.
 ./chromebook-setup/install-tailscale.sh
 ```
 
-Sign in with your Google account (or whichever provider you configured Tailscale with). Install Tailscale on your home computer too, sign in to the same tailnet, and note the Chromebook's tailnet hostname (something like `pixelbook.tailabc.ts.net`). Replace the `agent_url` from step 2 with `http://pixelbook.tailabc.ts.net:8766` — that way it works from any network.
+Sign in with your Google account (or whichever provider you configured Tailscale with). Install Tailscale on your home computer too and sign in to the same tailnet.
 
 ## 4. Enable SSH inside the Crostini container (optional)
 
@@ -65,24 +69,31 @@ Follow the prompts in the browser tab that opens. Remember the PIN.
 1. In Chrome on the Chromebook go to `chrome://extensions`.
 2. Toggle **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `extension/` folder from this repo.
-4. Click the new extension's icon → **Options**. Paste the **Agent URL** and **Token** from step 2.
-5. Click **Save & test connection**. You should see "Connected. Policy will be applied within 30s."
+4. Click the new extension's icon → **Options**. Enter the **Agent URL** (e.g. `http://<chromebook-ip>:8766`) and the session **Token** (found in `~/.local/share/chromebook-agent/config.json` under `pairing_token`).
+5. Click **Save & test connection**.
 
 ## 7. Run the dashboard on your home PC
 
 ```bash
-git clone https://github.com/<your-fork>/chromeos-home-management.git
-cd chromeos-home-management/dashboard
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-chromebook-dashboard --host 127.0.0.1 --port 8765 --password <pick-a-password>
+curl -fsSL https://criticalhd.github.io/ChromeOS-Management/install.sh \
+  | bash -s -- home-pc
 ```
 
-Open <http://127.0.0.1:8765>, sign in with the password you just chose, then click **+ Add Chromebook**. Paste the same Agent URL + Token.
+Or manually:
+
+```bash
+git clone https://github.com/CriticalHD/ChromeOS-Management.git
+cd ChromeOS-Management
+./install.sh home-pc
+```
+
+Open <http://127.0.0.1:8765>, sign in with the password printed at startup.
+
+Discovered Chromebook agents appear automatically in the **"Discovered on your network"** section. Click **Trust** to pair — no token needed.
 
 You should now see:
 - Device status (ChromeOS version, uptime, RAM, disk).
-- An **Open Chrome Remote Desktop** button (takes you to Google's relay where you see and control the Chromebook's screen).
+- An **Open Chrome Remote Desktop** button.
 - A **Remote shell** page with an xterm.js terminal into the Crostini container.
 - An **Activity log** page showing every site visit, policy block, and extension install.
 - A **Policy** editor for URL / extension / app allow- and blocklists.
@@ -90,5 +101,6 @@ You should now see:
 ## Troubleshooting
 
 - **"Cannot reach agent"** — make sure `chromebook-agent` is running on the Chromebook (`systemctl --user status chromebook-agent`) and the URL uses the Chromebook's Tailscale hostname or LAN IP, not `127.0.0.1`.
-- **"HTTP 403"** — token mismatch. Copy the token again with `chromebook-agent --print-token`.
-- **Extension can't reach agent** — Chrome extensions running on ChromeOS can talk to the Crostini container via its LAN IP (from `hostname -I` in the terminal), not `127.0.0.1`. Paste the LAN or Tailscale URL into the extension options too.
+- **"No peers discovered"** — some routers block multicast between Wi-Fi clients ("AP isolation"). Check your router settings, or use Tailscale instead.
+- **"Trust window closed"** — the trust window expires 5 minutes after agent start. Run `chromebook-agent --reopen-trust` on the managed Chromebook to re-open it.
+- **Extension can't reach agent** — Chrome extensions running on ChromeOS can talk to the Crostini container via its LAN IP (from `hostname -I` in the terminal), not `127.0.0.1`.

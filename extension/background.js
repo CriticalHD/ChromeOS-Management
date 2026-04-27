@@ -148,8 +148,6 @@ async function applyPolicy(policy) {
         !(policy.extension_allowlist || []).includes(ext.id)
       ) {
         shouldEnable = false;
-      } else {
-        shouldEnable = true;
       }
       if (ext.enabled !== shouldEnable && ext.mayDisable) {
         await chrome.management.setEnabled(ext.id, shouldEnable);
@@ -175,14 +173,21 @@ async function tick() {
   await applyPolicy(policy);
 }
 
-// Poll periodically.
-chrome.alarms.create("policyPoll", { periodInMinutes: 0.5 });
+async function armAlarm() {
+  const { pollSeconds } = await getConfig();
+  const minutes = Math.max(pollSeconds, 10) / 60;
+  chrome.alarms.create("policyPoll", { periodInMinutes: minutes });
+}
+
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "policyPoll") tick();
 });
 
-chrome.runtime.onInstalled.addListener(() => tick());
-chrome.runtime.onStartup.addListener(() => tick());
+chrome.runtime.onInstalled.addListener(() => { armAlarm(); tick(); });
+chrome.runtime.onStartup.addListener(() => { armAlarm(); tick(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync" && changes.pollSeconds) armAlarm();
+});
 
 // Log main-frame navigations as "visit" events.
 chrome.webNavigation.onCompleted.addListener(async (details) => {
@@ -208,14 +213,15 @@ chrome.webNavigation.onCompleted.addListener(async (details) => {
 
 // Notify the user when the ruleset blocks a navigation.
 chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(async (info) => {
-  if (info.rule.action !== "block") return;
+  if (info.rule.rulesetId === undefined && info.rule.ruleId === undefined) return;
+  // onRuleMatchedDebug provides info.request, not info.rule.action
   const { notify_user_on_block } = (await chrome.storage.local.get("lastPolicy")).lastPolicy || {
     notify_user_on_block: true,
   };
   if (notify_user_on_block) {
     chrome.notifications.create({
       type: "basic",
-      iconUrl: "icons/icon.svg",
+      iconUrl: "icons/icon128.png",
       title: "Blocked by Chromebook Home Management",
       message: info.request.url,
     });

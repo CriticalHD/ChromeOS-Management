@@ -10,13 +10,17 @@ returns the session token we use for all future calls.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 import socket
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 # We import lazily so dashboard tests can run without zeroconf when needed.
 try:
@@ -41,10 +45,24 @@ def get_master_id() -> str:
     if p.exists():
         try:
             return json.loads(p.read_text())["master_id"]
-        except (ValueError, KeyError):
-            pass
+        except (json.JSONDecodeError, ValueError, KeyError) as exc:
+            log.warning("corrupt master.json (%s) — backing up and regenerating", exc)
+            try:
+                p.rename(p.with_suffix(".json.bak"))
+            except OSError:
+                pass
     master_id = secrets.token_hex(32)
-    p.write_text(json.dumps({"master_id": master_id, "name": socket.gethostname()}, indent=2))
+    blob = json.dumps({"master_id": master_id, "name": socket.gethostname()}, indent=2).encode()
+    fd, tmp = tempfile.mkstemp(dir=str(sd), suffix=".tmp")
+    try:
+        os.write(fd, blob)
+        os.fsync(fd)
+        os.close(fd)
+        os.replace(tmp, str(p))
+    except BaseException:
+        os.close(fd)
+        os.unlink(tmp)
+        raise
     return master_id
 
 

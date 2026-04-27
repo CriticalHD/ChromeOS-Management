@@ -89,6 +89,8 @@
   const statDiscovered = document.getElementById('stat-discovered');
   const statOpen = document.getElementById('stat-open');
 
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
   function renderPeers(data) {
     const peers = data.peers || [];
     statDiscovered.textContent = peers.length;
@@ -108,16 +110,16 @@
         ? '<span class="muted small">already paired</span>'
         : (p.trust_open
             ? `<form method="post" action="/devices/pair" style="display:inline">
-                 <input type="hidden" name="agent_url" value="${p.url}" />
-                 <input type="hidden" name="mdns_name" value="${p.name}" />
-                 <input type="hidden" name="label" value="${p.name}" />
+                 <input type="hidden" name="agent_url" value="${esc(p.url)}" />
+                 <input type="hidden" name="mdns_name" value="${esc(p.name)}" />
+                 <input type="hidden" name="label" value="${esc(p.name)}" />
                  <button class="btn btn-primary btn-sm" type="submit">Trust</button>
                </form>`
             : '<span class="muted small">run <code>chromebook-agent --reopen-trust</code> on the peer</span>');
       return `<div class="peer">
         <div class="peer-meta">
-          <span class="label">${p.name}</span>
-          <span class="url">${p.url}</span>
+          <span class="label">${esc(p.name)}</span>
+          <span class="url">${esc(p.url)}</span>
         </div>
         <div class="peer-tags">
           ${roleChip}

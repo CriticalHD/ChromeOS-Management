@@ -152,8 +152,8 @@ def create_app(config: AgentConfig | None = None) -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
+        allow_origin_regex=r"^chrome-extension://.*$",
         allow_origins=[
-            "chrome-extension://*",
             "http://127.0.0.1:8765",
             "http://localhost:8765",
             "https://criticalhd.github.io",

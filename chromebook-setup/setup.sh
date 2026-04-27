@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Run this script INSIDE the Crostini (Linux) container on a personal Chromebook.
-# It installs the agent, enables it on boot (systemd --user), and prints a
-# pairing token you'll paste into the dashboard on your home PC.
+# It installs the agent and enables it on boot (systemd --user).
+#
+# NOTE: This script uses the LEGACY setup path for Crostini. The preferred
+# installer is now `install.sh chromebook-crostini` from the repo root, which
+# uses tokenless mDNS pairing and does not require pasting tokens.
+#
+# This script is kept for backwards compatibility with existing docs/guides.
 
 set -euo pipefail
 
@@ -57,13 +62,8 @@ if command -v loginctl >/dev/null 2>&1; then
   sudo loginctl enable-linger "$USER" 2>/dev/null || true
 fi
 
-# --- 5. Print the pairing info ----------------------------------------------
-TOKEN="$(chromebook-agent --print-token 2>/dev/null || true)"
-if [ -z "$TOKEN" ]; then
-  die "Could not read the pairing token. Is chromebook-agent on your PATH?"
-fi
-
-# Best-effort Tailscale hostname / LAN IP detection.
+# --- 5. Print pairing info ---------------------------------------------------
+# The new pairing model uses mDNS discovery — no tokens to paste.
 IP=""
 if command -v tailscale >/dev/null 2>&1; then
   IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
@@ -79,22 +79,17 @@ cat <<EOF
   chromebook-agent installed and running.
 
   Agent URL:  http://${IP}:8766
-  Token:      ${TOKEN}
 
-  Next steps:
-    1. On your home computer, run:
-         chromebook-dashboard --host 127.0.0.1 --port 8765
-       and open http://127.0.0.1:8765 — paste the URL + token above.
+  Pairing is now automatic via mDNS. On your dashboard (home PC or
+  master Chromebook), discovered peers appear within seconds. Click
+  "Trust" to pair — no token needed.
 
-    2. Install the Chrome extension at:  ${REPO_ROOT}/extension
-       chrome://extensions → Developer mode → Load unpacked → pick
-       that folder. Then open the extension options and paste the same
-       URL + token.
+  If the trust window has expired (5 minutes after first start), run:
+    chromebook-agent --reopen-trust
 
-    3. Install Chrome Remote Desktop for screen view / control:
-         https://remotedesktop.google.com/access
-
-    4. Recommended: install Tailscale for private remote access:
-         ${SCRIPT_DIR}/install-tailscale.sh
+  Recommended extras:
+    ${SCRIPT_DIR}/install-crd.sh        (Chrome Remote Desktop)
+    ${SCRIPT_DIR}/enable-ssh.sh         (SSH inside Crostini)
+    ${SCRIPT_DIR}/install-tailscale.sh  (private mesh VPN)
 =========================================================================
 EOF

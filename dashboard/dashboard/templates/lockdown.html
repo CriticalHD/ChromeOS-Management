@@ -94,6 +94,9 @@
   function run(step) {
     if (ws && ws.readyState !== WebSocket.CLOSED) {
       if (!confirm("A step is already running. Close it and start a new one?")) return;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.onmessage = null;
       try { ws.close(); } catch(_) {}
     }
     append(`\n\n==== running step: ${step} ====\n`);

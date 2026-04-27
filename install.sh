@@ -57,16 +57,11 @@ help() {
 }
 
 autodetect() {
-  # ChromeOS host: has crossystem AND we're not in Crostini's "penguin" VM.
-  if command -v crossystem >/dev/null 2>&1 && [ ! -e /dev/.cros_milestone ] && grep -qi 'chromeos' /etc/lsb-release 2>/dev/null; then
-    # could be host; if inside Crostini, /run/lxd-sockets usually exists
-    if [ -e /dev/.cros_milestone ] || [ -d /mnt/chromeos ]; then
-      echo "chromebook-crostini"
-    else
-      echo "chromebook-host"
-    fi
-  elif [ -d /mnt/chromeos ] || [ "${SOMMELIER_VERSION:-}" != "" ] || grep -qi 'penguin' /etc/hostname 2>/dev/null; then
+  # Crostini container signals: /mnt/chromeos, SOMMELIER_VERSION, hostname "penguin".
+  if [ -d /mnt/chromeos ] || [ "${SOMMELIER_VERSION:-}" != "" ] || grep -qi 'penguin' /etc/hostname 2>/dev/null; then
     echo "chromebook-crostini"
+  elif command -v crossystem >/dev/null 2>&1 && grep -qi 'chromeos' /etc/lsb-release 2>/dev/null; then
+    echo "chromebook-host"
   else
     echo "home-pc"
   fi
@@ -77,7 +72,11 @@ shift || true
 ROLE="managed"  # managed | master
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --role) ROLE="$2"; shift 2 ;;
+    --role)
+      if [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
+        c_err "--role requires a value (master|managed)"; exit 1
+      fi
+      ROLE="$2"; shift 2 ;;
     --role=*) ROLE="${1#--role=}"; shift ;;
     -h|--help) help ;;
     *) c_err "Unknown flag: $1"; exit 1 ;;
@@ -92,7 +91,7 @@ case "$MODE" in
   -h|--help) help ;;
   "") MODE="$(autodetect)"; c_bold "Auto-detected mode: $MODE" ;;
   home-pc|chromebook-crostini|chromebook-host) ;;
-  *) c_err "Unknown mode: $MODE"; help ;;
+  *) c_err "Unknown mode: $MODE"; sed -n '2,12p' "$0" >&2; exit 1 ;;
 esac
 
 # ---------- helpers ----------
@@ -245,7 +244,8 @@ install_chromeos_host() {
   fi
 
   # ChromeOS rootfs is read-only by default. Remount for installation.
-  if mount | grep -q "on / type ext2 (ro"; then
+  if findmnt -no OPTIONS / 2>/dev/null | grep -qE '(^|,)ro(,|$)' \
+     || mount | grep -qE 'on / type [^ ]+ \(ro([, )])'; then
     c_warn "Root fs is read-only. Running: /usr/share/vboot/bin/make_dev_ssd.sh --remove_rootfs_verification"
     /usr/share/vboot/bin/make_dev_ssd.sh --remove_rootfs_verification || true
     c_warn "Rootfs-verification removal takes effect after REBOOT. If this is the first time, reboot and re-run this command."

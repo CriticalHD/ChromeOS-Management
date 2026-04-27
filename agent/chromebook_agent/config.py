@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 def _default_state_dir() -> Path:
@@ -66,13 +70,26 @@ class AgentConfig:
             "role": self.role,
             "pairing_token": self.pairing_token,
         }
-        self.config_path.write_text(json.dumps(payload, indent=2))
+        fd, tmp = tempfile.mkstemp(dir=str(self.state_dir), suffix=".tmp")
+        try:
+            os.write(fd, json.dumps(payload, indent=2).encode())
+            os.fsync(fd)
+            os.close(fd)
+            os.replace(tmp, str(self.config_path))
+        except BaseException:
+            os.close(fd)
+            os.unlink(tmp)
+            raise
 
     @classmethod
     def load(cls) -> AgentConfig:
         cfg = cls()
         if cfg.config_path.exists():
-            data = json.loads(cfg.config_path.read_text())
+            try:
+                data = json.loads(cfg.config_path.read_text())
+            except (json.JSONDecodeError, ValueError):
+                log.warning("corrupt config.json — using defaults")
+                data = {}
             cfg.host = data.get("host", cfg.host)
             cfg.port = int(data.get("port", cfg.port))
             cfg.device_name = data.get("device_name", cfg.device_name)

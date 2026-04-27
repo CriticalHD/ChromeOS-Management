@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import os
 import secrets
 from dataclasses import asdict
@@ -58,7 +59,15 @@ def create_app(registry: Registry | None = None, admin_password: str | None = No
     password = admin_password  # may be None; when None, no login required
 
     app = FastAPI(title="Chromebook Home Management", version="0.1.0")
-    app.add_middleware(SessionMiddleware, secret_key=secrets.token_urlsafe(32), https_only=False)
+    # Persist the session secret so restarts don't invalidate existing sessions.
+    secret_file = Path(os.environ.get("CHROMEBOOK_DASHBOARD_STATE_DIR", "") or (Path.home() / ".local" / "share" / "chromebook-dashboard")) / ".session-secret"
+    try:
+        session_secret = secret_file.read_text().strip()
+    except (FileNotFoundError, OSError):
+        session_secret = secrets.token_urlsafe(32)
+        secret_file.parent.mkdir(parents=True, exist_ok=True)
+        secret_file.write_text(session_secret)
+    app.add_middleware(SessionMiddleware, secret_key=session_secret, https_only=False)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     app.state.registry = reg
@@ -102,7 +111,7 @@ def create_app(registry: Registry | None = None, admin_password: str | None = No
 
     @app.post("/login")
     def login_submit(request: Request, password_input: str = Form(...)):
-        if password is None or password_input == password:
+        if password is None or hmac.compare_digest(password_input, password):
             request.session["auth"] = "ok"
             return RedirectResponse("/", status_code=HTTP_302_FOUND)
         return TEMPLATES.TemplateResponse(
@@ -347,9 +356,19 @@ def create_app(registry: Registry | None = None, admin_password: str | None = No
     def api_devices(_: None = Depends(require_login)) -> JSONResponse:
         return JSONResponse([asdict(d) for d in reg.all()])
 
+    def _ws_check_auth(ws: WebSocket) -> bool:
+        """Return True if auth passes for a WebSocket upgrade."""
+        if password is None:
+            return True
+        session = ws.scope.get("session", {})
+        return session.get("auth") == "ok"
+
     # ---- WebSocket lockdown-run proxy ----
     @app.websocket("/ws/devices/{device_id}/lockdown/{step}")
     async def ws_lockdown(ws: WebSocket, device_id: str, step: str) -> None:
+        if not _ws_check_auth(ws):
+            await ws.close(code=4401)
+            return
         device = reg.get(device_id)
         if not device:
             await ws.close(code=4404)
@@ -378,6 +397,9 @@ def create_app(registry: Registry | None = None, admin_password: str | None = No
     # ---- WebSocket shell proxy ----
     @app.websocket("/ws/devices/{device_id}/shell")
     async def ws_shell(ws: WebSocket, device_id: str) -> None:
+        if not _ws_check_auth(ws):
+            await ws.close(code=4401)
+            return
         device = reg.get(device_id)
         if not device:
             await ws.close(code=4404)
