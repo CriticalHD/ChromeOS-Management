@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in · Chromebook Console</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="login-wrap">
+      <div class="card login-card">
+        <div class="brand">
+          <span class="brand-dot" style="display:inline-block; width:14px; height:14px; border-radius:4px; background: linear-gradient(135deg, #539bf5 0%, #8957e5 100%);"></span>
+          Chromebook Console
+        </div>
+        <h1 style="font-size:1.2rem; margin-bottom:1rem">Sign in</h1>
+        {% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+        <form method="post" action="/login">
+          <label>Dashboard password
+            <input type="password" name="password_input" autofocus required />
+          </label>
+          <button class="btn btn-primary btn-block" type="submit">Continue</button>
+        </form>
+      </div>
+    </div>
+  </body>
+</html>

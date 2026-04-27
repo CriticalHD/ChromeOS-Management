@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ device.label }} · Chromebook Console{% endblock %}
+{% block breadcrumbs %}<a href="/">Devices</a> / <span>{{ device.label }}</span>{% endblock %}
+{% block content %}
+<section class="page-header">
+  <div class="page-header-text">
+    <h1>{{ device.label }}</h1>
+    <p class="subtitle"><code>{{ device.agent_url }}</code>{% if device.role == 'master' %} · <span class="chip chip-role-master">master</span>{% else %} · <span class="chip chip-role-managed">managed</span>{% endif %}</p>
+  </div>
+</section>
+
+{% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Status</h2>
+    {% if status %}
+      <dl class="kv">
+        <dt>Device</dt><dd>{{ status.device_name }}</dd>
+        <dt>ChromeOS</dt><dd>{{ status.chromeos_version or '—' }}</dd>
+        <dt>Inside Crostini</dt><dd>{{ 'Yes' if status.crostini else 'No (agent not in Linux container?)' }}</dd>
+        <dt>Uptime</dt><dd>{{ (status.uptime_s / 60) | round(1) }} min</dd>
+        <dt>Load avg</dt><dd>{{ status.load_avg | join(', ') }}</dd>
+        <dt>RAM used</dt><dd>{{ status.ram_used_pct }}%</dd>
+        <dt>Disk free</dt><dd>{{ status.disk_free_gb }} GB</dd>
+      </dl>
+    {% else %}
+      <p class="muted">Agent unreachable.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Quick actions</h2>
+    <p><a class="btn btn-primary" target="_blank" rel="noopener" href="{{ device.crd_url }}">Open Chrome Remote Desktop</a></p>
+    <p><a class="btn" href="/devices/{{ device.id }}/shell">Remote shell</a></p>
+    <p><a class="btn" href="/devices/{{ device.id }}/activity">Activity log</a></p>
+    <p><a class="btn btn-danger" href="/devices/{{ device.id }}/lockdown">Firmware lockdown</a></p>
+    <p class="muted small">Screen view / control runs through Google's CRD relay. The other actions go directly to the agent.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Policy</h2>
+  <p class="muted">Client-enforced by the installed Chrome extension. See <code>LIMITATIONS.md</code>.</p>
+  {% if policy %}
+    <form method="post" action="/devices/{{ device.id }}/policy" class="grid grid-2">
+      <label>URL blocklist (one per line; supports <code>example.com</code>, <code>||example.com^</code>, full URLs)
+        <textarea name="url_blocklist" rows="6">{{ policy.url_blocklist | join('\n') }}</textarea>
+      </label>
+      <label>URL allowlist
+        <textarea name="url_allowlist" rows="6">{{ policy.url_allowlist | join('\n') }}</textarea>
+      </label>
+      <label>Extension blocklist (IDs)
+        <textarea name="extension_blocklist" rows="4">{{ policy.extension_blocklist | join('\n') }}</textarea>
+      </label>
+      <label>Extension allowlist (IDs)
+        <textarea name="extension_allowlist" rows="4">{{ policy.extension_allowlist | join('\n') }}</textarea>
+      </label>
+      <label>App blocklist (Chrome app IDs)
+        <textarea name="app_blocklist" rows="3">{{ policy.app_blocklist | join('\n') }}</textarea>
+      </label>
+      <div>
+        <label class="inline">
+          <input type="checkbox" name="url_allowlist_enforced" {% if policy.url_allowlist_enforced %}checked{% endif %} />
+          Enforce URL allowlist (block everything else)
+        </label>
+        <label class="inline">
+          <input type="checkbox" name="extension_allowlist_enforced" {% if policy.extension_allowlist_enforced %}checked{% endif %} />
+          Enforce extension allowlist
+        </label>
+        <label class="inline">
+          <input type="checkbox" name="log_all_visits" {% if policy.log_all_visits %}checked{% endif %} />
+          Log every site visit
+        </label>
+        <label class="inline">
+          <input type="checkbox" name="notify_user_on_block" {% if policy.notify_user_on_block %}checked{% endif %} />
+          Notify user on block
+        </label>
+      </div>
+      <div class="right">
+        <button class="btn btn-primary" type="submit">Save policy</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="muted">Can't load policy — agent unreachable.</p>
+  {% endif %}
+</div>
+
+<div class="card warn">
+  <h2>Why can't I lock down powerwash / dev mode here?</h2>
+  <p>
+    Those enforcements live in the Chromebook's firmware and require a Chrome Enterprise Upgrade
+    license + Google Admin Console enrollment. Nothing on a non-enrolled, personal device can
+    block them. Read <code>LIMITATIONS.md</code> for the long version.
+  </p>
+</div>
+{% endblock %}

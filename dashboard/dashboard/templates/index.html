@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Devices · Chromebook Console{% endblock %}
+{% block topbar_actions %}
+  <a class="btn" href="https://criticalhd.github.io/ChromeOS-Management/" target="_blank" rel="noopener">Docs</a>
+{% endblock %}
+{% block content %}
+<section class="page-header">
+  <div class="page-header-text">
+    <h1>Devices</h1>
+    <p class="subtitle">Master: <code>{{ master_name }}</code> · Chromebooks on your LAN appear here automatically.</p>
+  </div>
+  <button class="btn btn-primary" id="rescan-btn" type="button">Refresh discovery</button>
+</section>
+
+{% if flash_ok %}<div class="alert alert-ok">Paired with <strong>{{ flash_ok }}</strong>.</div>{% endif %}
+{% if flash_err %}<div class="alert alert-err">{{ flash_err }}</div>{% endif %}
+
+<div class="stat-row">
+  <div class="stat">
+    <div class="label">Paired</div>
+    <div class="value" id="stat-paired">{{ devices|length }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Discovered on LAN</div>
+    <div class="value" id="stat-discovered">…</div>
+  </div>
+  <div class="stat">
+    <div class="label">Trust windows open</div>
+    <div class="value success" id="stat-open">…</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Discovered on your network</h2>
+  <p class="muted small">Auto-refreshing every 4 seconds via mDNS. Click <em>Trust</em> to pair (works while the peer's trust window is open — first 5 minutes after agent start).</p>
+  <div class="peer-list" id="peer-list">
+    <div class="muted small">Scanning LAN…</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Paired devices</h2>
+  {% if devices %}
+    <table class="table">
+      <thead>
+        <tr><th>Label</th><th>Agent URL</th><th>Role</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for d in devices %}
+        <tr>
+          <td><a href="/devices/{{ d.id }}">{{ d.label }}</a></td>
+          <td><code>{{ d.agent_url }}</code></td>
+          <td>
+            {% if d.role == 'master' %}
+              <span class="chip chip-role-master">master</span>
+            {% else %}
+              <span class="chip chip-role-managed">managed</span>
+            {% endif %}
+          </td>
+          <td class="right">
+            <a class="btn btn-sm" href="/devices/{{ d.id }}">Open</a>
+            <form method="post" action="/devices/{{ d.id }}/delete" style="display:inline" onsubmit="return confirm('Unpair {{ d.label }}?')">
+              <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No Chromebooks paired yet. Click <em>Trust</em> on a discovered peer above to pair.</p>
+  {% endif %}
+</div>
+
+<details class="card">
+  <summary><strong>Add manually</strong> <span class="muted small">(advanced — for migrating from another master)</span></summary>
+  <form method="post" action="/devices" style="margin-top: 1rem">
+    <label>Label <input type="text" name="label" required /></label>
+    <label>Agent URL <input type="text" name="agent_url" placeholder="http://10.0.0.42:8766" required /></label>
+    <label>Session token <input type="password" name="token" required /></label>
+    <label>Notes <textarea name="notes" rows="2"></textarea></label>
+    <button class="btn btn-primary" type="submit">Add</button>
+  </form>
+</details>
+{% endblock %}
+{% block scripts %}
+<script>
+  const peerList = document.getElementById('peer-list');
+  const statDiscovered = document.getElementById('stat-discovered');
+  const statOpen = document.getElementById('stat-open');
+
+  function renderPeers(data) {
+    const peers = data.peers || [];
+    statDiscovered.textContent = peers.length;
+    statOpen.textContent = peers.filter(p => p.trust_open).length;
+    if (peers.length === 0) {
+      peerList.innerHTML = '<div class="muted small">No peers discovered yet. Make sure the managed Chromebook is on the same Wi-Fi and the agent is running.</div>';
+      return;
+    }
+    peerList.innerHTML = peers.map(p => {
+      const trustChip = p.trust_open
+        ? '<span class="chip chip-trust-open">trust open</span>'
+        : '<span class="chip chip-trust-closed">trust closed</span>';
+      const roleChip = p.role === 'master'
+        ? '<span class="chip chip-role-master">master</span>'
+        : '<span class="chip chip-role-managed">managed</span>';
+      const action = p.already_paired
+        ? '<span class="muted small">already paired</span>'
+        : (p.trust_open
+            ? `<form method="post" action="/devices/pair" style="display:inline">
+                 <input type="hidden" name="agent_url" value="${p.url}" />
+                 <input type="hidden" name="mdns_name" value="${p.name}" />
+                 <input type="hidden" name="label" value="${p.name}" />
+                 <button class="btn btn-primary btn-sm" type="submit">Trust</button>
+               </form>`
+            : '<span class="muted small">run <code>chromebook-agent --reopen-trust</code> on the peer</span>');
+      return `<div class="peer">
+        <div class="peer-meta">
+          <span class="label">${p.name}</span>
+          <span class="url">${p.url}</span>
+        </div>
+        <div class="peer-tags">
+          ${roleChip}
+          ${trustChip}
+          ${action}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch('/api/discovered');
+      if (!r.ok) return;
+      const data = await r.json();
+      renderPeers(data);
+    } catch (e) {}
+  }
+
+  document.getElementById('rescan-btn').addEventListener('click', refresh);
+  refresh();
+  setInterval(refresh, 4000);
+</script>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Lockdown · {{ device.label }}{% endblock %}
+{% block breadcrumbs %}<a href="/">Devices</a> / <a href="/devices/{{ device.id }}">{{ device.label }}</a> / <span>Lockdown</span>{% endblock %}
+{% block content %}
+<section class="page-header"><h1>Firmware lockdown</h1></section>
+
+{% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+
+{% if lockdown and not lockdown.on_chromeos_host %}
+<div class="card warn">
+  <h2>Agent is not on the ChromeOS host</h2>
+  <p>The lockdown endpoints only work when the agent runs directly on the
+  Chromebook's ChromeOS dev-mode shell (not inside Crostini). From a root
+  shell on the Chromebook, run:</p>
+  <pre><code>sudo ./install.sh chromebook-host</code></pre>
+  <p>Then pair this second agent with the dashboard at a different port (default 8767).</p>
+  {% if lockdown.notes %}<ul>{% for n in lockdown.notes %}<li class="muted small">{{ n }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% elif lockdown %}
+
+<div class="card">
+  <h2>Current state</h2>
+  <dl class="kv">
+    <dt>Board</dt><dd>{{ lockdown.board or '—' }}</dd>
+    <dt>HWID</dt><dd>{{ lockdown.hwid or '—' }}</dd>
+    <dt>Developer mode</dt>
+    <dd>{% if lockdown.dev_mode %}<span class="chip chip-extension_install">on</span>{% else %}<span class="chip chip-policy_block">off</span>{% endif %}</dd>
+    <dt>Hardware WP</dt>
+    <dd>{% if lockdown.wp_enabled %}<span class="chip chip-policy_block">enabled (protected)</span>{% else %}<span class="chip chip-extension_install">disabled (writable)</span>{% endif %}</dd>
+    <dt>block_devmode</dt>
+    <dd>{% if lockdown.block_devmode %}<span class="chip chip-extension_install">1</span>{% else %}<span class="chip chip-policy_block">0</span>{% endif %}</dd>
+    <dt>check_enrollment</dt>
+    <dd>{% if lockdown.check_enrollment %}<span class="chip chip-extension_install">set</span>{% else %}<span class="chip chip-policy_block">not set</span>{% endif %}</dd>
+    <dt>GBB flags</dt><dd><code>{{ lockdown.gbb_flags or '?' }}</code></dd>
+    <dt>CCD state</dt><dd>{{ lockdown.ccd_state or '—' }}</dd>
+    <dt>clobber-state</dt>
+    <dd>
+      {% if lockdown.clobber_state_neutered %}
+        <span class="chip chip-extension_install">neutered (powerwash blocked)</span>
+      {% else %}
+        <span class="chip chip-policy_block">original (powerwash works)</span>
+      {% endif %}
+      <code class="muted small">{{ (lockdown.clobber_state_hash or '')[:16] }}</code>
+    </dd>
+  </dl>
+  {% if lockdown.notes %}
+    <ul class="muted small" style="margin-top:1rem">
+      {% for n in lockdown.notes %}<li>{{ n }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Lockdown steps</h2>
+  <p class="muted small">Run in order. Each button opens a live log of the script running on the Chromebook. Preconditions: <strong>Developer Mode on, hardware WP off</strong> (the script will refuse otherwise).</p>
+
+  <table class="table">
+    <tr><th style="width:16rem">Step</th><th>What it does</th><th></th></tr>
+    <tr><td><code>detect</code></td><td>Read-only. Backs up VPD, GBB flags, clobber-state for reversal.</td><td><button class="btn" data-step="detect">Run</button></td></tr>
+    <tr><td><code>vpd-lock</code></td><td>Set RW-VPD <code>block_devmode=1</code> + <code>check_enrollment=1</code>.</td><td><button class="btn btn-primary" data-step="vpd-lock">Run</button></td></tr>
+    <tr><td><code>gbb-harden</code></td><td>Clear all permissive GBB flags (<code>set_gbb_flags.sh 0x0</code>).</td><td><button class="btn btn-primary" data-step="gbb-harden">Run</button></td></tr>
+    <tr><td><code>powerwash-block</code></td><td>Disable rootfs verif, replace <code>/sbin/clobber-state</code> with a neutered version. <strong>Requires reboot between invocations.</strong></td><td><button class="btn btn-primary" data-step="powerwash-block">Run</button></td></tr>
+    <tr><td><code>ccd-lock</code></td><td>Lock Cr50 Case-Closed Debugging.</td><td><button class="btn btn-primary" data-step="ccd-lock">Run</button></td></tr>
+    <tr><td><code>custom-keys</code></td><td><strong>ONE-WAY.</strong> Replace GBB recovery_key + rootkey with a self-generated pair; re-sign RW firmware. Closes the recovery-USB gap. Irreversible without SPI programmer.</td><td><button class="btn btn-danger" data-step="custom-keys" disabled title="Enable by passing --i-accept-irreversibility; run from shell for safety">SSH only</button></td></tr>
+    <tr><td><code>final-checklist</code></td><td>Print physical-WP re-enable instructions for this board.</td><td><button class="btn" data-step="final-checklist">Run</button></td></tr>
+    <tr><td><code>unlock</code></td><td>Reverse every lockdown step (only works while WP is still off).</td><td><button class="btn btn-link btn-danger" data-step="unlock">Run</button></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Live output</h2>
+  <div id="log" class="log"></div>
+  <div class="shell-controls">
+    <span id="log-status" class="muted small">idle</span>
+    <button id="log-clear" class="btn">Clear</button>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  const deviceId = "{{ device.id }}";
+  const logEl = document.getElementById('log');
+  const statusEl = document.getElementById('log-status');
+  let ws = null;
+
+  function append(txt) {
+    const t = document.createTextNode(txt);
+    logEl.appendChild(t);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function run(step) {
+    if (ws && ws.readyState !== WebSocket.CLOSED) {
+      if (!confirm("A step is already running. Close it and start a new one?")) return;
+      try { ws.close(); } catch(_) {}
+    }
+    append(`\n\n==== running step: ${step} ====\n`);
+    statusEl.textContent = `running ${step}…`;
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws/devices/${deviceId}/lockdown/${step}`);
+    ws.onmessage = (ev) => append(ev.data);
+    ws.onclose = () => {
+      statusEl.textContent = `idle (last: ${step})`;
+      setTimeout(() => location.reload(), 2000);
+    };
+    ws.onerror = () => (statusEl.textContent = `error running ${step}`);
+  }
+
+  for (const btn of document.querySelectorAll('[data-step]')) {
+    if (btn.disabled) continue;
+    btn.addEventListener('click', () => {
+      const step = btn.getAttribute('data-step');
+      if (['unlock', 'powerwash-block'].includes(step)) {
+        if (!confirm(`Really run "${step}"?`)) return;
+      }
+      run(step);
+    });
+  }
+
+  document.getElementById('log-clear').addEventListener('click', () => {
+    logEl.textContent = '';
+  });
+</script>
+{% endblock %}

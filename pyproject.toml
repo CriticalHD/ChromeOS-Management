@@ -1,0 +1,39 @@
+# Top-level project config for the whole repo. The two real Python packages are
+# `agent/` and `dashboard/`. This file exists so `pip install -e .[dev]` from
+# the repo root sets up everything for development.
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chromeos-home-management"
+version = "0.1.0"
+description = "Self-hosted Admin-Console-style management for a personal Chromebook."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "chromebook-agent @ {root:uri}/agent",
+    "chromebook-dashboard @ {root:uri}/dashboard",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "ruff>=0.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

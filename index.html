@@ -1,1 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chromebook Console — self-hosted Admin-Console alternative</title>
+    <meta name="description" content="Self-hosted, tokenless Chromebook management. mDNS pairing, firmware lockdown, remote shell. No Workspace license required." />
+    <link rel="stylesheet" href="docs/assets/landing.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/ChromeOS-Management/">
+        <span class="brand-dot"></span>
+        Chromebook Console
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/CriticalHD/ChromeOS-Management" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
 
+    <section class="hero">
+      <div class="hero-inner">
+        <span class="hero-eyebrow">Open source · self-hosted · no Workspace license</span>
+        <h1>An admin console for the Chromebooks <em>you</em> own.</h1>
+        <p class="hero-sub">
+          Tokenless local pairing over mDNS. A modern dark dashboard that runs
+          on a master Chromebook (or any home computer). Real firmware lockdown
+          when you are in dev mode with WP off.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#install">Get started</a>
+          <a class="btn" href="https://github.com/CriticalHD/ChromeOS-Management" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
+        <pre class="hero-shell"><code>curl -fsSL https://criticalhd.github.io/ChromeOS-Management/install.sh | bash</code></pre>
+        <span class="hero-note">Auto-detects whether you're on a Chromebook (host or Crostini) or on a regular computer.</span>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <h2 class="section-title">What it does</h2>
+        <div class="grid">
+          <article class="card">
+            <div class="card-icon">⌁</div>
+            <h3>Tokenless pairing</h3>
+            <p>Master scans the LAN with mDNS, finds the Chromebook automatically, you click <em>Trust</em>. No codes to type. The trust window auto-closes after 5 minutes.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">▣</div>
+            <h3>Master Chromebook</h3>
+            <p>Same dashboard runs on a Chromebook in dev-mode. Open <code>http://&lt;master-ip&gt;:8765</code> from any device on your Wi-Fi — no install on the controller.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⛨</div>
+            <h3>Firmware lockdown</h3>
+            <p><code>block_devmode</code>, GBB hardening, Cr50 CCD lock, custom recovery + root keys, neutered <code>clobber-state</code>. Closes the recovery-USB gap.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⎇</div>
+            <h3>Remote shell &amp; CRD</h3>
+            <p>Live xterm.js terminal into the Chromebook over WebSocket. One-click launch into Chrome Remote Desktop for screen view + control.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⊟</div>
+            <h3>Activity &amp; policy</h3>
+            <p>URL allow/blocklists, extension allowlists, app blocklists. Site-visit and block timeline. Enforced by the bundled MV3 extension.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon">⛶</div>
+            <h3>No SaaS, no servers</h3>
+            <p>Everything runs on your hardware. No cloud, no telemetry, no licenses. The agent talks directly to the dashboard over the LAN.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section section-alt">
+      <div class="container">
+        <h2 class="section-title">Install</h2>
+        <p class="section-sub">The recommended deployment is <strong>Master Chromebook</strong>: one Chromebook in dev-mode root shell hosts the dashboard, every other Chromebook on the LAN registers itself automatically.</p>
+
+        <div class="install-grid">
+          <div class="card install-card">
+            <h3>1 · On the master Chromebook</h3>
+            <p class="muted">Switch to dev-mode root shell (Ctrl+Alt+T → <code>shell</code> → <code>sudo su</code>):</p>
+            <pre><code>curl -fsSL https://criticalhd.github.io/ChromeOS-Management/install.sh \
+  | sudo bash -s -- chromebook-host --role master</code></pre>
+            <p class="muted small">The script installs the agent + dashboard, starts both, and prints the LAN URL.</p>
+          </div>
+
+          <div class="card install-card">
+            <h3>2 · On every managed Chromebook</h3>
+            <p class="muted">Same dev-mode root shell:</p>
+            <pre><code>curl -fsSL https://criticalhd.github.io/ChromeOS-Management/install.sh \
+  | sudo bash -s -- chromebook-host --role managed</code></pre>
+            <p class="muted small">The first 5 minutes the trust window is open. Click <em>Trust</em> on the master to pair.</p>
+          </div>
+
+          <div class="card install-card">
+            <h3>3 · Open the dashboard</h3>
+            <p class="muted">From any device on the same Wi-Fi:</p>
+            <pre><code>http://&lt;master-chromebook-ip&gt;:8765</code></pre>
+            <p class="muted small">Discovered Chromebooks appear automatically. Each one has a Trust button while its trust window is open.</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>Fallback paths:</strong> a regular home PC can host the dashboard with <code>install.sh home-pc</code>; Crostini works with <code>install.sh chromebook-crostini</code> (slow first-time install). Both are supported but not the default.
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="section">
+      <div class="container">
+        <h2 class="section-title">How pairing works</h2>
+        <ol class="steps">
+          <li><strong>Agent broadcasts on mDNS.</strong> Every <code>chromebook-agent</code> publishes <code>_chromemgmt._tcp.local.</code> with name, role, and trust-window state.</li>
+          <li><strong>Master browses the LAN.</strong> The dashboard runs a mDNS browser and lists peers in real time.</li>
+          <li><strong>Trust window opens for 5 min</strong> the first time the agent runs (or whenever you run <code>chromebook-agent --reopen-trust</code>).</li>
+          <li><strong>Click Trust.</strong> The master POSTs <code>/api/pair</code> with its master id; the peer issues a session token; the trust window closes immediately.</li>
+          <li><strong>All future requests are auth'd</strong> with the issued session token. No tokens are ever shown to humans.</li>
+        </ol>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>Made for Chromebooks you own. <a href="https://github.com/CriticalHD/ChromeOS-Management">github.com/CriticalHD/ChromeOS-Management</a></span>
+        <span class="muted">MIT licensed</span>
+      </div>
+    </footer>
+  </body>
+</html>
