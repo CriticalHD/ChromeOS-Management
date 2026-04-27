@@ -9,19 +9,31 @@
 #
 # The script auto-detects the right mode if you omit the argument.
 
-set -euo pipefail
+set -eo pipefail
 
-# When the script is run via `curl | bash`, BASH_SOURCE points to a stdin
-# pipe and we don't actually have the repo on disk. Clone it (or pull) into
-# a stable location and re-exec from there so $SCRIPT_DIR works normally.
+# When the script is run via `curl | bash`, BASH_SOURCE is empty and there
+# is no script file on disk. Clone the repo to a stable location and
+# re-exec from there so $SCRIPT_DIR works normally.
 REPO_URL="${REPO_URL:-https://github.com/CriticalHD/ChromeOS-Management.git}"
-REPO_DIR_DEFAULT="${HOME:-/root}/.local/share/chromebook-management/repo"
+if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" -eq 0 ]; then
+  _BOOTSTRAP_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+else
+  _BOOTSTRAP_HOME="${HOME:-/root}"
+fi
+REPO_DIR_DEFAULT="$_BOOTSTRAP_HOME/.local/share/chromebook-management/repo"
 
-if [ ! -t 0 ] && [ ! -e "${BASH_SOURCE[0]}" ]; then
-  REPO_DIR="$REPO_DIR_DEFAULT"
+_self="${BASH_SOURCE[0]:-}"
+if [ -z "$_self" ] || [ ! -f "$_self" ]; then
+  REPO_DIR="${REPO_DIR:-$REPO_DIR_DEFAULT}"
   mkdir -p "$(dirname "$REPO_DIR")"
+  if ! command -v git >/dev/null 2>&1; then
+    echo "[bootstrap] git is required but not installed." >&2
+    echo "[bootstrap]   On Crostini: sudo apt-get update && sudo apt-get install -y git" >&2
+    echo "[bootstrap]   On ChromeOS host shell: git is preinstalled in dev mode; check your PATH." >&2
+    exit 1
+  fi
   if [ ! -d "$REPO_DIR/.git" ]; then
-    echo "[bootstrap] cloning $REPO_URL → $REPO_DIR"
+    echo "[bootstrap] cloning $REPO_URL into $REPO_DIR"
     git clone --depth=1 "$REPO_URL" "$REPO_DIR"
   else
     echo "[bootstrap] updating $REPO_DIR"
@@ -30,7 +42,8 @@ if [ ! -t 0 ] && [ ! -e "${BASH_SOURCE[0]}" ]; then
   exec bash "$REPO_DIR/install.sh" "$@"
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+set -u
+SCRIPT_DIR="$(cd "$(dirname "$_self")" && pwd)"
 cd "$SCRIPT_DIR"
 
 c_bold() { printf '\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
