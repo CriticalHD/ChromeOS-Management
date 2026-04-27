@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Shell · {{ device.label }}{% endblock %}
+{% block breadcrumbs %}<a href="/">Devices</a> / <a href="/devices/{{ device.id }}">{{ device.label }}</a> / <span>Shell</span>{% endblock %}
+{% block content %}
+<section class="page-header"><h1>Remote shell</h1></section>
+
+<div class="card">
+  <h2>Live terminal</h2>
+  <p class="muted small">Connects to <code>bash</code> running inside the Crostini (Linux) container on the Chromebook. This is NOT the ChromeOS host shell.</p>
+  <div id="terminal" class="terminal"></div>
+  <div class="shell-controls">
+    <span id="status" class="muted small">connecting…</span>
+    <button id="reconnect" class="btn">Reconnect</button>
+  </div>
+</div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+<script>
+  const deviceId = "{{ device.id }}";
+  const termEl = document.getElementById('terminal');
+  const statusEl = document.getElementById('status');
+  let term, fit, ws;
+
+  function connect() {
+    if (term) term.dispose();
+    term = new Terminal({ cursorBlink: true, fontSize: 13, theme: { background: '#1e1e1e' } });
+    fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(termEl);
+    fit.fit();
+
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws/devices/${deviceId}/shell`);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = () => {
+      statusEl.textContent = 'connected';
+      ws.send(JSON.stringify({ type: 'resize', rows: term.rows, cols: term.cols }));
+    };
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        term.write(new Uint8Array(ev.data));
+      } else {
+        term.write(ev.data);
+      }
+    };
+    ws.onclose = () => (statusEl.textContent = 'disconnected');
+    ws.onerror = () => (statusEl.textContent = 'error');
+
+    term.onData((d) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data: d }));
+      }
+    });
+    term.onResize(({ rows, cols }) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'resize', rows, cols }));
+      }
+    });
+
+    window.addEventListener('resize', () => fit && fit.fit());
+  }
+
+  document.getElementById('reconnect').addEventListener('click', connect);
+  connect();
+</script>
+{% endblock %}

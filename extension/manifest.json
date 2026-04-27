@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Chromebook Home Management",
+  "version": "0.1.0",
+  "description": "Enforces URL / extension / app policy and reports activity to a self-hosted agent. For personal use on your own Chromebook.",
+  "minimum_chrome_version": "110",
+  "permissions": [
+    "storage",
+    "tabs",
+    "history",
+    "management",
+    "notifications",
+    "alarms",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Chromebook Home Management",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "declarative_net_request": {
+    "rule_resources": []
+  }
+}

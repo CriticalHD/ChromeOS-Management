@@ -1,0 +1,14 @@
+[Unit]
+Description=Chromebook management agent (runs inside Crostini)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/chromebook-agent
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

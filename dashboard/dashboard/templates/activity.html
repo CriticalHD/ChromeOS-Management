@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Activity · {{ device.label }}{% endblock %}
+{% block breadcrumbs %}<a href="/">Devices</a> / <a href="/devices/{{ device.id }}">{{ device.label }}</a> / <span>Activity</span>{% endblock %}
+{% block content %}
+<section class="page-header"><h1>Activity</h1></section>
+
+{% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <h2>Activity ({{ events | length }} events)</h2>
+  {% if events %}
+    <table class="table">
+      <thead>
+        <tr><th>Time</th><th>Kind</th><th>Title</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for e in events %}
+        <tr>
+          <td><time datetime="{{ e.ts }}" data-ts="{{ e.ts }}">{{ e.ts }}</time></td>
+          <td><span class="chip chip-{{ e.kind }}">{{ e.kind }}</span></td>
+          <td>{{ e.title }}</td>
+          <td class="muted small">{{ e.detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No events yet. Install the extension on the Chromebook and start browsing.</p>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  for (const el of document.querySelectorAll('time[data-ts]')) {
+    const ts = parseFloat(el.getAttribute('data-ts'));
+    if (!isNaN(ts)) el.textContent = new Date(ts * 1000).toLocaleString();
+  }
+</script>
+{% endblock %}

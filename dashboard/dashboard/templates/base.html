@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Chromebook Console{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    {% block layout %}
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="/">
+          <span class="brand-dot"></span>
+          Chromebook Console
+        </a>
+        <div class="nav-section">Manage</div>
+        <a class="nav {% if active == 'devices' %}active{% endif %}" href="/">Devices</a>
+        <a class="nav {% if active == 'add' %}active{% endif %}" href="/?add=1">Add device</a>
+        <div class="nav-section">Account</div>
+        {% if request.session.get('auth') == 'ok' or no_auth %}
+          <a class="nav" href="/logout">Sign out</a>
+        {% else %}
+          <a class="nav" href="/login">Sign in</a>
+        {% endif %}
+        <div class="spacer"></div>
+        <div class="footer-block">
+          <div>Self-hosted</div>
+          <div><a href="https://github.com/CriticalHD/ChromeOS-Management">github.com/CriticalHD</a></div>
+        </div>
+      </aside>
+      <div class="workspace">
+        <div class="topbar">
+          <div class="breadcrumbs">{% block breadcrumbs %}<a href="/">Devices</a>{% endblock %}</div>
+          <div class="topbar-actions">{% block topbar_actions %}{% endblock %}</div>
+        </div>
+        <div class="content">
+          {% block content %}{% endblock %}
+        </div>
+      </div>
+    </div>
+    {% endblock %}
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
